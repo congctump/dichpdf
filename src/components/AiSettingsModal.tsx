@@ -92,7 +92,11 @@ export function AiSettingsModal({
       if (!response.ok || !data.ok) {
         setTestResult({
           ok: false,
-          message: data.message || `Không thể kết nối đến endpoint AI (HTTP ${response.status}).`,
+          message:
+            data.message ||
+            (response.status === 404
+              ? 'Không tìm thấy endpoint máy chủ /api/ai-health (HTTP 404). Hãy đảm bảo đã deploy kèm thư mục /api và vercel.json.'
+              : `Không thể kết nối đến endpoint AI (HTTP ${response.status}).`),
         });
       } else {
         setTestResult({

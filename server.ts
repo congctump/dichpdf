@@ -621,18 +621,24 @@ async function startServer() {
   app.use(express.json({ limit: '16mb' }));
 
   app.get('/api/config', (_req: Request, res: Response) => {
+    const defaultCustomApiUrl = (process.env.CUSTOM_AI_API_URL || '').trim();
+    const defaultCustomModel = (process.env.CUSTOM_AI_MODEL_NAME || '').trim();
     res.json({
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       customKeyConfigured: Boolean(process.env.CUSTOM_AI_API_KEY),
       defaultGeminiModel: DEFAULT_GEMINI_MODEL,
+      ...(defaultCustomApiUrl ? { defaultCustomApiUrl } : {}),
+      ...(defaultCustomModel ? { defaultCustomModel } : {}),
     });
   });
 
   app.post('/api/ai-health', async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const provider = body.provider === 'custom' ? 'custom' : 'gemini';
-    const apiUrl = typeof body.apiUrl === 'string' ? body.apiUrl : '';
-    const modelName = typeof body.modelName === 'string' ? body.modelName : '';
+    const rawApiUrl = typeof body.apiUrl === 'string' ? body.apiUrl.trim() : '';
+    const rawModelName = typeof body.modelName === 'string' ? body.modelName.trim() : '';
+    const apiUrl = rawApiUrl || (provider === 'custom' ? (process.env.CUSTOM_AI_API_URL || '').trim() : '');
+    const modelName = rawModelName || (provider === 'custom' ? (process.env.CUSTOM_AI_MODEL_NAME || '').trim() : '');
 
     try {
       if (provider === 'gemini') {
@@ -726,8 +732,10 @@ async function startServer() {
       ? body.aiConfig
       : {}) as Record<string, unknown>;
     const provider = rawConfig.provider === 'custom' ? 'custom' : 'gemini';
-    const apiUrl = typeof rawConfig.apiUrl === 'string' ? rawConfig.apiUrl : '';
-    const modelName = typeof rawConfig.modelName === 'string' ? rawConfig.modelName : '';
+    const rawApiUrl = typeof rawConfig.apiUrl === 'string' ? rawConfig.apiUrl.trim() : '';
+    const rawModelName = typeof rawConfig.modelName === 'string' ? rawConfig.modelName.trim() : '';
+    const apiUrl = rawApiUrl || (provider === 'custom' ? (process.env.CUSTOM_AI_API_URL || '').trim() : '');
+    const modelName = rawModelName || (provider === 'custom' ? (process.env.CUSTOM_AI_MODEL_NAME || '').trim() : '');
 
     if (!imageBase64 || !ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
       res.status(400).json({

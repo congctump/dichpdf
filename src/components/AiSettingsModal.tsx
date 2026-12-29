@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { X, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Loader2, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
 import type { AiProvider, AiSettings, ServerCapabilities } from '../types';
 import {
   GEMINI_MODEL_PRESETS,
   SOURCE_LANGUAGES,
   TARGET_LANGUAGES,
+  upsertEndpointProfile,
 } from '../utils/constants';
 
 interface AiSettingsModalProps {
@@ -37,18 +38,35 @@ export function AiSettingsModal({
 
   const handleProviderChange = (provider: AiProvider) => {
     setTestResult(null);
-    setDraft((prev) => ({
-      ...prev,
-      provider,
-      modelName:
-        provider === 'gemini'
-          ? prev.modelName && prev.modelName.startsWith('gemini-')
-            ? prev.modelName
-            : capabilities?.defaultGeminiModel || 'gemini-helium'
-          : prev.provider === 'gemini'
-            ? ''
-            : prev.modelName,
-    }));
+    setDraft((prev) => {
+      if (provider === 'gemini') {
+        const nextGeminiModel =
+          prev.geminiModelName ||
+          (prev.provider === 'gemini' && prev.modelName ? prev.modelName : '') ||
+          capabilities?.defaultGeminiModel ||
+          'gemini-helium';
+        return {
+          ...prev,
+          provider: 'gemini',
+          geminiModelName: nextGeminiModel,
+          customModelName: prev.provider === 'custom' ? prev.modelName : prev.customModelName,
+          modelName: nextGeminiModel,
+        };
+      }
+      const nextCustomModel =
+        prev.customModelName ||
+        (prev.provider === 'custom' ? prev.modelName : '') ||
+        capabilities?.defaultCustomModel ||
+        '';
+      return {
+        ...prev,
+        provider: 'custom',
+        apiUrl: prev.apiUrl || capabilities?.defaultCustomApiUrl || '',
+        geminiModelName: prev.provider === 'gemini' ? prev.modelName : prev.geminiModelName,
+        customModelName: nextCustomModel,
+        modelName: nextCustomModel,
+      };
+    });
   };
 
   const handleTestConnection = async () => {
@@ -97,10 +115,25 @@ export function AiSettingsModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUrl = draft.apiUrl.trim();
+    const cleanModel = draft.modelName.trim();
+    const isCustom = draft.provider === 'custom';
+    const nextGeminiModel = isCustom
+      ? (draft.geminiModelName || capabilities?.defaultGeminiModel || 'gemini-helium').trim()
+      : cleanModel || capabilities?.defaultGeminiModel || 'gemini-helium';
+    const nextCustomModel = isCustom ? cleanModel : (draft.customModelName || '').trim();
+    const nextProfiles =
+      isCustom && cleanUrl && nextCustomModel
+        ? upsertEndpointProfile(draft.savedProfiles, cleanUrl, nextCustomModel)
+        : draft.savedProfiles ?? [];
+
     onSave({
       ...draft,
-      apiUrl: draft.apiUrl.trim(),
-      modelName: draft.modelName.trim() || 'gemini-helium',
+      apiUrl: cleanUrl,
+      modelName: isCustom ? nextCustomModel : nextGeminiModel,
+      geminiModelName: nextGeminiModel,
+      customModelName: nextCustomModel,
+      savedProfiles: nextProfiles,
       glossary: draft.glossary.trim(),
     });
     onClose();
@@ -172,7 +205,10 @@ export function AiSettingsModal({
                   id="gemini-model-input"
                   type="text"
                   value={draft.modelName}
-                  onChange={(e) => setDraft((prev) => ({ ...prev, modelName: e.target.value }))}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDraft((prev) => ({ ...prev, modelName: val, geminiModelName: val }));
+                  }}
                   placeholder="gemini-helium"
                   className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
                 />
@@ -181,7 +217,13 @@ export function AiSettingsModal({
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setDraft((prev) => ({ ...prev, modelName: preset.id }))}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          modelName: preset.id,
+                          geminiModelName: preset.id,
+                        }))
+                      }
                       className={`text-xs underline-offset-2 hover:underline ${
                         draft.modelName === preset.id
                           ? 'text-teal-700 font-medium'
@@ -231,15 +273,79 @@ export function AiSettingsModal({
                   id="custom-model-name"
                   type="text"
                   value={draft.modelName}
-                  onChange={(e) => setDraft((prev) => ({ ...prev, modelName: e.target.value }))}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDraft((prev) => ({ ...prev, modelName: val, customModelName: val }));
+                  }}
                   placeholder="gpt-4o-mini, qwen2.5-vl-7b-instruct..."
                   className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
                 />
               </div>
+
+              {(draft.savedProfiles?.length ?? 0) > 0 && (
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-medium text-slate-600">
+                    Cấu hình URL &amp; Model đã lưu
+                  </span>
+                  <div className="rounded-md border border-slate-200 divide-y divide-slate-100 overflow-hidden bg-slate-50/50">
+                    {(draft.savedProfiles ?? []).map((profile) => {
+                      const active =
+                        draft.apiUrl.trim() === profile.apiUrl &&
+                        draft.modelName.trim() === profile.modelName;
+                      return (
+                        <div
+                          key={profile.id}
+                          className={`px-3 py-2 flex items-center justify-between gap-2 text-xs ${
+                            active ? 'bg-teal-50/60' : 'hover:bg-white'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTestResult(null);
+                              setDraft((prev) => ({
+                                ...prev,
+                                apiUrl: profile.apiUrl,
+                                modelName: profile.modelName,
+                                customModelName: profile.modelName,
+                              }));
+                            }}
+                            className="flex-1 min-w-0 text-left"
+                          >
+                            <span className="block font-mono font-medium text-slate-900 truncate">
+                              {profile.modelName}
+                            </span>
+                            <span className="block font-mono text-[11px] text-slate-500 truncate">
+                              {profile.apiUrl}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                savedProfiles: (prev.savedProfiles ?? []).filter(
+                                  (p) => p.id !== profile.id
+                                ),
+                              }))
+                            }
+                            className="p-1 text-slate-400 hover:text-red-700 rounded transition-colors shrink-0"
+                            aria-label="Xóa cấu hình đã lưu"
+                            title="Xóa cấu hình đã lưu"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <p className="text-xs text-slate-500 leading-relaxed">
                 {capabilities?.customKeyConfigured
-                  ? 'Máy chủ đã có sẵn biến CUSTOM_AI_API_KEY và sẽ tự động gửi kèm khi gọi API URL này.'
-                  : 'Nếu API URL yêu cầu Bearer token, hãy thêm biến CUSTOM_AI_API_KEY trong Settings > Secrets trên máy chủ.'}
+                  ? 'API Key đã được lưu an toàn trên máy chủ (CUSTOM_AI_API_KEY) và tự động gửi kèm. URL & Model Name sẽ được lưu lại trong ứng dụng khi bạn bấm "Lưu cấu hình".'
+                  : 'Để bảo mật, API Key được lưu trong Settings > Secrets trên máy chủ (tên biến CUSTOM_AI_API_KEY; có thể thêm CUSTOM_AI_API_URL và CUSTOM_AI_MODEL_NAME để dùng mặc định).'}
               </p>
             </div>
           )}

@@ -1,9 +1,19 @@
 export type AiProvider = 'gemini' | 'custom';
 
+export interface SavedEndpointProfile {
+  id: string;
+  apiUrl: string;
+  modelName: string;
+  updatedAt: number;
+}
+
 export interface AiSettings {
   provider: AiProvider;
   apiUrl: string;
   modelName: string;
+  geminiModelName?: string;
+  customModelName?: string;
+  savedProfiles?: SavedEndpointProfile[];
   sourceLang: string;
   targetLang: string;
   glossary: string;
@@ -14,6 +24,8 @@ export interface ServerCapabilities {
   geminiConfigured: boolean;
   customKeyConfigured: boolean;
   defaultGeminiModel: string;
+  defaultCustomApiUrl?: string;
+  defaultCustomModel?: string;
 }
 
 export type SectionType =

@@ -131,7 +131,25 @@ export default function App() {
     fetch('/api/config')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: ServerCapabilities | null) => {
-        if (data) setCapabilities(data);
+        if (!data) return;
+        setCapabilities(data);
+        if (data.defaultCustomApiUrl || data.defaultCustomModel) {
+          setAiSettings((prev) => {
+            const nextApiUrl = prev.apiUrl || data.defaultCustomApiUrl || '';
+            const nextCustomModel = prev.customModelName || data.defaultCustomModel || '';
+            if (nextApiUrl === prev.apiUrl && nextCustomModel === prev.customModelName) {
+              return prev;
+            }
+            return {
+              ...prev,
+              apiUrl: nextApiUrl,
+              customModelName: nextCustomModel,
+              ...(prev.provider === 'custom' && !prev.modelName && nextCustomModel
+                ? { modelName: nextCustomModel }
+                : {}),
+            };
+          });
+        }
       })
       .catch(() => {
         // Ignore initial capability check failure

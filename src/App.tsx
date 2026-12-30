@@ -917,9 +917,26 @@ export default function App() {
                   Đã dịch {translatedCount}/{pages.length}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono truncate max-w-[150px]">
-                  {aiSettings.modelName || 'gemini-helium'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  title={
+                    aiSettings.provider === 'custom'
+                      ? `${aiSettings.apiUrl || capabilities?.defaultCustomApiUrl || ''} · ${aiSettings.modelName}`
+                      : `Gemini · ${aiSettings.modelName || 'gemini-helium'}`
+                  }
+                  className="font-mono truncate max-w-[190px] text-slate-600 hover:text-teal-700 transition-colors"
+                >
+                  {aiSettings.provider === 'custom' && (aiSettings.apiUrl || capabilities?.defaultCustomApiUrl)
+                    ? `${aiSettings.modelName || capabilities?.defaultCustomModel || 'custom'} (${(() => {
+                        try {
+                          return new URL(aiSettings.apiUrl || capabilities?.defaultCustomApiUrl || '').hostname;
+                        } catch {
+                          return 'API';
+                        }
+                      })()})`
+                    : aiSettings.modelName || 'gemini-helium'}
+                </button>
               </div>
             </div>
 

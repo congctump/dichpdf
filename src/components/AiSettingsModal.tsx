@@ -166,6 +166,52 @@ export function AiSettingsModal({
         </div>
 
         <form onSubmit={handleSubmit} className="overflow-y-auto workspace-scroll px-6 py-5 space-y-5">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs space-y-1">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Nguồn API</span>
+              <span className="font-medium text-slate-900 text-right truncate">
+                {settings.provider === 'custom' ? 'API URL tùy chỉnh' : 'Gemini (máy chủ)'}
+              </span>
+            </div>
+            {settings.provider === 'custom' && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 shrink-0">API URL</span>
+                <span className="font-mono text-slate-800 text-right truncate">
+                  {settings.apiUrl || capabilities?.defaultCustomApiUrl || 'Chưa cấu hình'}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Model</span>
+              <span className="font-mono text-slate-800 text-right truncate">
+                {settings.modelName ||
+                  (settings.provider === 'custom'
+                    ? capabilities?.defaultCustomModel || 'Chưa cấu hình'
+                    : capabilities?.defaultGeminiModel || 'gemini-helium')}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-500 shrink-0">API Key (máy chủ)</span>
+              <span
+                className={`font-medium text-right whitespace-nowrap ${
+                  (settings.provider === 'custom'
+                    ? capabilities?.customKeyConfigured
+                    : capabilities?.geminiConfigured)
+                    ? 'text-emerald-700'
+                    : 'text-amber-700'
+                }`}
+              >
+                {settings.provider === 'custom'
+                  ? capabilities?.customKeyConfigured
+                    ? 'Đã cấu hình (ẩn để bảo mật)'
+                    : 'Chưa cấu hình (CUSTOM_AI_API_KEY)'
+                  : capabilities?.geminiConfigured
+                    ? 'Đã cấu hình (ẩn để bảo mật)'
+                    : 'Chưa cấu hình (GEMINI_API_KEY)'}
+              </span>
+            </div>
+          </div>
+
           <div>
             <span className="block text-xs font-medium text-slate-700 mb-2">
               Nguồn AI dịch thuật

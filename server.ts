@@ -41,6 +41,15 @@ async function startServer() {
       appType: 'spa',
     });
 
+    // Prevent browsers (especially iOS Safari) from mixing cached /src/* modules
+    // referencing an old Vite dep hash with newly served modules.
+    app.use((req: Request, res: Response, next) => {
+      if (req.path === '/' || req.path.endsWith('.html') || req.path.startsWith('/src/')) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+      next();
+    });
+
     // Skip Vite's HMR WebSocket connect call when HMR is intentionally disabled
     app.get('/@vite/client', async (_req: Request, res: Response, next) => {
       try {

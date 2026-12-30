@@ -18,6 +18,31 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+function getCustomApiKey(): string {
+  const raw = (process.env.CUSTOM_AI_API_KEY || '').trim();
+  const unquoted = raw.replace(/^['"]+|['"]+$/g, '').trim();
+  return unquoted.replace(/^Bearer\s+/i, '').trim();
+}
+
+function sanitizeUpstreamSnippet(rawText: string, secretToRedact: string, maxLen = 220): string {
+  let snippet = rawText.slice(0, maxLen).replace(/\s+/g, ' ').trim();
+  if (secretToRedact && secretToRedact.length >= 6 && snippet.includes(secretToRedact)) {
+    snippet = snippet.split(secretToRedact).join('[REDACTED]');
+  }
+  return snippet;
+}
+
+function formatCustomHttpError(status: number, rawText: string, customApiKey: string): string {
+  const snippet = sanitizeUpstreamSnippet(rawText, customApiKey);
+  if (status === 401) {
+    const hint = customApiKey
+      ? 'Máy chủ đã gửi CUSTOM_AI_API_KEY nhưng endpoint từ chối xác thực (401). Hãy kiểm tra khóa có hợp lệ/còn hạn không, đúng phạm vi Production trên Vercel, và nhấn Redeploy sau khi cập nhật.'
+      : 'Chưa tìm thấy biến môi trường CUSTOM_AI_API_KEY trên máy chủ (hoặc chỉ chứa khoảng trắng). Hãy thêm CUSTOM_AI_API_KEY vào Vercel → Settings → Environment Variables (chọn Production) rồi Redeploy.';
+    return `Endpoint phản hồi lỗi HTTP 401. ${hint}${snippet ? ` Chi tiết: ${snippet}` : ''}`;
+  }
+  return `Endpoint phản hồi lỗi HTTP ${status}${snippet ? `: ${snippet}` : ''}`;
+}
+
 export type SectionType =
   | 'meta'
   | 'heading'
@@ -62,7 +87,7 @@ export function getPublicConfig(): Record<string, unknown> {
   const defaultCustomModel = (process.env.CUSTOM_AI_MODEL_NAME || '').trim();
   return {
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-    customKeyConfigured: Boolean(process.env.CUSTOM_AI_API_KEY),
+    customKeyConfigured: Boolean(getCustomApiKey()),
     defaultGeminiModel: DEFAULT_GEMINI_MODEL,
     ...(defaultCustomApiUrl ? { defaultCustomApiUrl } : {}),
     ...(defaultCustomModel ? { defaultCustomModel } : {}),
@@ -454,6 +479,12 @@ export function formatFriendlyError(err: unknown): { status: number; message: st
   const rawMessage = err instanceof Error ? err.message : String(err);
   const lower = rawMessage.toLowerCase();
 
+  if (lower.includes('http 401') || lower.includes('mã lỗi 401')) {
+    return {
+      status: 401,
+      message: rawMessage,
+    };
+  }
   if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
     return {
       status: 403,
@@ -563,11 +594,12 @@ async function translateWithCustomEndpoint(params: {
     throw new Error('Vui lòng nhập Model Name cho API URL tùy chỉnh.');
   }
 
+  const customApiKey = getCustomApiKey();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (process.env.CUSTOM_AI_API_KEY) {
-    headers.Authorization = `Bearer ${process.env.CUSTOM_AI_API_KEY}`;
+  if (customApiKey) {
+    headers.Authorization = `Bearer ${customApiKey}`;
   }
 
   const controller = new AbortController();
@@ -615,10 +647,7 @@ async function translateWithCustomEndpoint(params: {
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => '');
-      const snippet = errorText.slice(0, 260).replace(/\s+/g, ' ').trim();
-      throw new Error(
-        `Endpoint trả về mã lỗi ${response.status}${snippet ? `: ${snippet}` : ''}`
-      );
+      throw new Error(formatCustomHttpError(response.status, errorText, customApiKey));
     }
 
     const json = (await response.json()) as Record<string, unknown>;
@@ -705,9 +734,10 @@ export async function runAiHealthCheck(rawBody: unknown): Promise<BackendResult>
       return { status: 400, body: { ok: false, message: 'Vui lòng nhập Model Name.' } };
     }
 
+    const customApiKey = getCustomApiKey();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (process.env.CUSTOM_AI_API_KEY) {
-      headers.Authorization = `Bearer ${process.env.CUSTOM_AI_API_KEY}`;
+    if (customApiKey) {
+      headers.Authorization = `Bearer ${customApiKey}`;
     }
 
     const controller = new AbortController();
@@ -726,12 +756,12 @@ export async function runAiHealthCheck(rawBody: unknown): Promise<BackendResult>
       });
 
       if (!resp.ok) {
-        const snippet = (await resp.text().catch(() => '')).slice(0, 200).trim();
+        const rawText = await resp.text().catch(() => '');
         return {
-          status: 400,
+          status: resp.status === 401 ? 401 : 400,
           body: {
             ok: false,
-            message: `Endpoint phản hồi lỗi HTTP ${resp.status}${snippet ? `: ${snippet}` : ''}`,
+            message: formatCustomHttpError(resp.status, rawText, customApiKey),
           },
         };
       }

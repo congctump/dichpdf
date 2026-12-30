@@ -31,6 +31,9 @@ export default defineConfig(() => {
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
+      // Prevent Vite 8 from re-running dependency optimization mid-session,
+      // which changes browserHash and splits react / react-dom into two instances.
+      noDiscovery: true,
       include: [
         'react',
         'react/jsx-runtime',

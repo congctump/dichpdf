@@ -90,13 +90,17 @@ export function AiSettingsModal({
         data = {};
       }
       if (!response.ok || !data.ok) {
+        const rawSnippet =
+          !data.message && rawText
+            ? rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
+            : '';
         setTestResult({
           ok: false,
           message:
             data.message ||
             (response.status === 404
-              ? 'Không tìm thấy endpoint máy chủ /api/ai-health (HTTP 404). Hãy đảm bảo đã deploy kèm thư mục /api và vercel.json.'
-              : `Không thể kết nối đến endpoint AI (HTTP ${response.status}).`),
+              ? 'Không tìm thấy endpoint máy chủ /api/ai-health (HTTP 404). Hãy đảm bảo đã push thư mục api/, lib/ và vercel.json rồi redeploy trên Vercel.'
+              : `Lỗi máy chủ /api/ai-health (HTTP ${response.status})${rawSnippet ? `: ${rawSnippet}` : '.'}`),
         });
       } else {
         setTestResult({
